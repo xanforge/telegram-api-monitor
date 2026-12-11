@@ -1,78 +1,119 @@
+"""HTTP endpoint checking.
+
+The core checker uses only the standard library (``urllib``) so the demo,
+tests and the zipapp run with no third-party packages. Network access goes
+through an injectable ``fetch`` callable, which tests and the demo replace
+with simulated responses.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Callable, Optional, Tuple
 
-import httpx
+# fetch(url, timeout) -> (status_code, response_time_ms); raise OSError on
+# connection-level failure.
+Fetch = Callable[[str, float], Tuple[int, float]]
+
+UP = "UP"
+DEGRADED = "DEGRADED"
+DOWN = "DOWN"
 
 
 @dataclass(frozen=True)
 class CheckResult:
     url: str
     success: bool
-    status_code: int | None
-    response_time_ms: float | None
-    error: str | None
+    status_code: Optional[int]
+    response_time_ms: Optional[float]
+    error: Optional[str]
     checked_at: str
-    status: str = "DOWN"
+    status: str = DOWN
+
+
+def classify(
+    status_code: Optional[int],
+    response_time_ms: Optional[float],
+    expected_status: int = 200,
+    max_response_time_ms: Optional[float] = None,
+) -> Tuple[str, Optional[str]]:
+    """Return (state, error) for one completed HTTP response."""
+    if status_code is None:
+        return DOWN, "No response"
+    if status_code != expected_status:
+        return DOWN, f"Expected HTTP {expected_status}, received HTTP {status_code}"
+    if (
+        max_response_time_ms is not None
+        and response_time_ms is not None
+        and response_time_ms > max_response_time_ms
+    ):
+        return DEGRADED, (
+            f"Response time {response_time_ms:.0f} ms exceeded maximum "
+            f"{max_response_time_ms:.0f} ms"
+        )
+    return UP, None
+
+
+def urllib_fetch(url: str, timeout: float) -> Tuple[int, float]:
+    """Default transport. HTTP error statuses are responses, not failures."""
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "telegram-api-monitor/1.0"}
+    )
+    started = time.perf_counter()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            response.read(1024)
+            status_code = response.status
+    except urllib.error.HTTPError as exc:  # 4xx/5xx still proves reachability
+        status_code = exc.code
+    return status_code, (time.perf_counter() - started) * 1000
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 async def check_endpoint(
     url: str,
     timeout: float = 10.0,
     expected_status: int = 200,
-    max_response_time_ms: float | None = None,
+    max_response_time_ms: Optional[float] = None,
     retries: int = 3,
+    fetch: Optional[Fetch] = None,
 ) -> CheckResult:
-    last_error = None
+    """Check one endpoint, retrying only connection-level failures."""
+    if not url.startswith(("http://", "https://")):
+        raise ValueError("URL must start with http:// or https://")
+    if retries < 1:
+        raise ValueError("retries must be at least 1")
+    fetch = fetch or urllib_fetch
+    last_error: Optional[BaseException] = None
 
-    for attempt in range(retries):
-        checked_at = datetime.now(timezone.utc).isoformat()
-
+    for _attempt in range(retries):
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                response = await client.get(url)
-
-            response_time_ms = response.elapsed.total_seconds() * 1000
-
-            status_ok = response.status_code == expected_status
-            response_time_ok = (
-                max_response_time_ms is None
-                or response_time_ms <= max_response_time_ms
+            status_code, response_time_ms = await asyncio.to_thread(
+                fetch, url, timeout
             )
-
-            if not status_ok:
-                status = "DOWN"
-                error = (
-                    f"Expected HTTP {expected_status}, "
-                    f"received HTTP {response.status_code}"
-                )
-            elif not response_time_ok:
-                status = "DEGRADED"
-                error = (
-                    f"Response time {response_time_ms:.0f} ms "
-                    f"exceeded maximum "
-                    f"{max_response_time_ms:.0f} ms"
-                )
-            else:
-                status = "UP"
-                error = None
-
-            return CheckResult(
-                url=url,
-                success=status == "UP",
-                status_code=response.status_code,
-                response_time_ms=response_time_ms,
-                error=error,
-                checked_at=checked_at,
-                status=status,
-            )
-
-        except httpx.HTTPError as exc:
+        except (OSError, ValueError) as exc:  # URLError/timeout subclass OSError
             last_error = exc
-
-            if attempt < retries - 1:
-                continue
-
-    checked_at = datetime.now(timezone.utc).isoformat()
+            continue
+        status, error = classify(
+            status_code, response_time_ms, expected_status, max_response_time_ms
+        )
+        return CheckResult(
+            url=url,
+            success=status == UP,
+            status_code=status_code,
+            response_time_ms=response_time_ms,
+            error=error,
+            checked_at=_now(),
+            status=status,
+        )
 
     return CheckResult(
         url=url,
@@ -80,6 +121,6 @@ async def check_endpoint(
         status_code=None,
         response_time_ms=None,
         error=f"Failed after {retries} attempts: {last_error}",
-        checked_at=checked_at,
-        status="DOWN",
+        checked_at=_now(),
+        status=DOWN,
     )

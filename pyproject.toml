@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "telegram-api-monitor"
+version = "1.0.0"
+description = "Monitor HTTP/API endpoints and get Telegram alerts on UP / DEGRADED / DOWN state changes, with SQLite history and CSV export."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Godbless Niboro (XanForge)" }]
+keywords = ["telegram", "monitoring", "uptime", "api", "alerts", "sqlite"]
+# Only the live bot needs a third-party package. The demo, CLI checks,
+# tests and zipapp run on the standard library alone.
+dependencies = ["python-telegram-bot>=22,<23"]
+
+[project.optional-dependencies]
+dotenv = ["python-dotenv>=1.0"]
+
+[project.scripts]
+telegram-api-monitor = "telegram_api_monitor.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/xanforge/telegram-api-monitor"
+
+[tool.setuptools.packages.find]
+where = ["src"]

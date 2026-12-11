@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Executable launcher: ./telegram-api-monitor --demo | --check URL | (live bot)
+
+Works from a plain checkout with no installation; live mode additionally
+needs python-telegram-bot and TELEGRAM_BOT_TOKEN (see README).
+"""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from telegram_api_monitor.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,3 +1,4 @@
-python-telegram-bot==22.8
-httpx==0.28.1
-python-dotenv==1.2.3
+# Live Telegram bot only. Demo / CLI checks / tests / .pyz need none of this.
+python-telegram-bot>=22,<23
+# Optional: load TELEGRAM_BOT_TOKEN from a .env file instead of the shell.
+python-dotenv>=1.0

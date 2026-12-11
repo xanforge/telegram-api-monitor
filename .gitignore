@@ -1,8 +1,17 @@
 .venv/
 __pycache__/
 *.py[cod]
-.env
-data/*.db
 .pytest_cache/
+*.egg-info/
+build/
+dist/
+*.pyz
+
+# Secrets and runtime data — never commit these.
+.env
+data/
+*.db
+*.sqlite3
+
 .idea/
 .vscode/
