@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build release assets
+        run: |
+          chmod +x run.sh scripts/*.py || true
+          mkdir -p release-assets
+          if [ -f scripts/build_zipapp.py ]; then
+            python scripts/build_zipapp.py
+            find dist -type f -exec cp {} release-assets/ \; 2>/dev/null || true
+          fi
+          if [ -z "$(ls -A release-assets)" ]; then
+            zip -r "release-assets/${{ github.event.repository.name }}-${{ github.ref_name }}.zip" . -x '.git/*' 'release-assets/*'
+          fi
+          ls -la release-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
