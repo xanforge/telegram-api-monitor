@@ -9,7 +9,7 @@ description = "Monitor HTTP/API endpoints and get Telegram alerts on UP / DEGRAD
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Godbless Niboro (XanForge)" }]
+authors = [{ name = "Blxkhearted Xvn (XanForge)" }]
 keywords = ["telegram", "monitoring", "uptime", "api", "alerts", "sqlite"]
 # Only the live bot needs a third-party package. The demo, CLI checks,
 # tests and zipapp run on the standard library alone.

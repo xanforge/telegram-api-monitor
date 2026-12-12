@@ -4,7 +4,7 @@ Know within a minute when your API, store checkout, or payment endpoint goes
 down — or just gets slow — with a Telegram alert, a queryable history, and no
 dashboard to babysit.
 
-Built by **XanForge** (Godbless Niboro). Python 3.10+, SQLite history, and a
+Built by **XanForge** (Blxkhearted Xvn). Python 3.10+, SQLite history, and a
 core that runs on the standard library alone: the demo, one-off checks and
 tests need **no token, no network mocks to configure, and no pip installs**.
 
@@ -169,4 +169,4 @@ thresholds and alert chats, instead of setting it up yourself?
 
 ## License
 
-MIT © 2026 Godbless Niboro — see [LICENSE](LICENSE).
+MIT © 2026 Blxkhearted Xvn — see [LICENSE](LICENSE).
