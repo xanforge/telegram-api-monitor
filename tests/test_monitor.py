@@ -61,18 +61,68 @@ class CheckEndpointTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_connection_failure_retries_then_down(self):
         calls = []
+        delays = []
 
         def fetch(url, timeout):
             calls.append(url)
             raise ConnectionError("refused")
 
+        async def fake_sleep(seconds):
+            delays.append(seconds)
+
         result = await check_endpoint(
-            "https://example.com", retries=3, fetch=fetch
+            "https://example.com", retries=3, fetch=fetch, sleep=fake_sleep
         )
         self.assertEqual(result.status, "DOWN")
         self.assertIsNone(result.status_code)
         self.assertEqual(len(calls), 3)
         self.assertIn("3 attempts", result.error)
+        # Pauses between attempts, doubling; none after the final attempt.
+        self.assertEqual(delays, [0.5, 1.0])
+
+    async def test_backoff_is_capped(self):
+        delays = []
+
+        def fetch(url, timeout):
+            raise ConnectionError("refused")
+
+        async def fake_sleep(seconds):
+            delays.append(seconds)
+
+        await check_endpoint(
+            "https://example.com", retries=5, fetch=fetch,
+            retry_backoff_seconds=4.0, sleep=fake_sleep,
+        )
+        self.assertEqual(delays, [4.0, 8.0, 8.0, 8.0])
+
+    async def test_zero_backoff_retries_immediately(self):
+        delays = []
+
+        def fetch(url, timeout):
+            raise ConnectionError("refused")
+
+        async def fake_sleep(seconds):
+            delays.append(seconds)
+
+        result = await check_endpoint(
+            "https://example.com", retries=3, fetch=fetch,
+            retry_backoff_seconds=0, sleep=fake_sleep,
+        )
+        self.assertEqual(result.status, "DOWN")
+        self.assertEqual(delays, [])
+
+    async def test_no_sleep_when_endpoint_answers(self):
+        delays = []
+
+        async def fake_sleep(seconds):
+            delays.append(seconds)
+
+        result = await check_endpoint(
+            "https://example.com",
+            fetch=lambda url, timeout: (500, 30.0), sleep=fake_sleep,
+        )
+        self.assertEqual(result.status, "DOWN")
+        self.assertEqual(delays, [])
 
     async def test_recovers_within_retries(self):
         attempts = {"n": 0}
@@ -83,7 +133,9 @@ class CheckEndpointTests(unittest.IsolatedAsyncioTestCase):
                 raise TimeoutError("slow")
             return 200, 80.0
 
-        result = await check_endpoint("https://example.com", fetch=fetch)
+        result = await check_endpoint(
+            "https://example.com", fetch=fetch, retry_backoff_seconds=0
+        )
         self.assertEqual(result.status, "UP")
 
     async def test_invalid_url_rejected(self):
@@ -93,6 +145,12 @@ class CheckEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_retries_rejected(self):
         with self.assertRaises(ValueError):
             await check_endpoint("https://example.com", retries=0)
+
+    async def test_negative_backoff_rejected(self):
+        with self.assertRaises(ValueError):
+            await check_endpoint(
+                "https://example.com", retry_backoff_seconds=-1
+            )
 
 
 if __name__ == "__main__":

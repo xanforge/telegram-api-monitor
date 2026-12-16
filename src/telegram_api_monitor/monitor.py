@@ -14,11 +14,17 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Callable, Optional, Tuple
+from typing import Awaitable, Callable, Optional, Tuple
 
 # fetch(url, timeout) -> (status_code, response_time_ms); raise OSError on
 # connection-level failure.
 Fetch = Callable[[str, float], Tuple[int, float]]
+# sleep(seconds) -> awaitable; injectable so tests record delays instead of
+# actually waiting.
+Sleep = Callable[[float], Awaitable[None]]
+
+# Cap on the pause between retries, however large the backoff grows.
+MAX_RETRY_BACKOFF_SECONDS = 8.0
 
 UP = "UP"
 DEGRADED = "DEGRADED"
@@ -85,22 +91,41 @@ async def check_endpoint(
     max_response_time_ms: Optional[float] = None,
     retries: int = 3,
     fetch: Optional[Fetch] = None,
+    retry_backoff_seconds: float = 0.5,
+    sleep: Optional[Sleep] = None,
 ) -> CheckResult:
-    """Check one endpoint, retrying only connection-level failures."""
+    """Check one endpoint, retrying only connection-level failures.
+
+    Retries pause between attempts, doubling the wait each time (0.5s, 1s,
+    2s, ... capped at ``MAX_RETRY_BACKOFF_SECONDS``). Firing all attempts
+    back-to-back just fails three times inside the same one-second blip --
+    a restarting server or a dropped connection -- and reports DOWN for an
+    endpoint that would have answered a moment later. Pass
+    ``retry_backoff_seconds=0`` to retry immediately.
+    """
     if not url.startswith(("http://", "https://")):
         raise ValueError("URL must start with http:// or https://")
     if retries < 1:
         raise ValueError("retries must be at least 1")
+    if retry_backoff_seconds < 0:
+        raise ValueError("retry_backoff_seconds must not be negative")
     fetch = fetch or urllib_fetch
+    sleep = sleep or asyncio.sleep
     last_error: Optional[BaseException] = None
 
-    for _attempt in range(retries):
+    for attempt in range(retries):
         try:
             status_code, response_time_ms = await asyncio.to_thread(
                 fetch, url, timeout
             )
         except (OSError, ValueError) as exc:  # URLError/timeout subclass OSError
             last_error = exc
+            if attempt + 1 < retries and retry_backoff_seconds:
+                delay = min(
+                    retry_backoff_seconds * 2**attempt,
+                    MAX_RETRY_BACKOFF_SECONDS,
+                )
+                await sleep(delay)
             continue
         status, error = classify(
             status_code, response_time_ms, expected_status, max_response_time_ms
