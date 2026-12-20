@@ -6,7 +6,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from telegram_api_monitor.monitor import check_endpoint, classify  # noqa: E402
+from telegram_api_monitor.monitor import (  # noqa: E402
+    check_endpoint,
+    classify,
+    normalize_url,
+)
 
 
 class ClassifyTests(unittest.TestCase):
@@ -30,7 +34,59 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(classify(404, 50, 404, None)[0], "UP")
 
 
+class NormalizeUrlTests(unittest.TestCase):
+    def test_scheme_and_host_lowercased_path_kept(self):
+        self.assertEqual(
+            normalize_url("  HTTPS://Shop.Example.COM/Checkout?Ref=A1 "),
+            "https://shop.example.com/Checkout?Ref=A1",
+        )
+
+    def test_port_and_ipv6_kept(self):
+        self.assertEqual(
+            normalize_url("http://EXAMPLE.com:8080/health"),
+            "http://example.com:8080/health",
+        )
+        self.assertEqual(
+            normalize_url("http://[::1]:8000/health"),
+            "http://[::1]:8000/health",
+        )
+
+    def test_embedded_credentials_rejected(self):
+        # The URL is stored, exported to CSV and echoed in alerts; a
+        # password inside it would be copied to all three.
+        for url in (
+            "https://user:secret@example.com/health",
+            "https://user@example.com/health",
+        ):
+            with self.assertRaises(ValueError):
+                normalize_url(url)
+
+    def test_hostless_and_spaced_urls_rejected(self):
+        for url in ("https://", "https:///health", "https://exa mple.com"):
+            with self.assertRaises(ValueError):
+                normalize_url(url)
+
+
 class CheckEndpointTests(unittest.IsolatedAsyncioTestCase):
+    async def test_check_uses_normalized_url(self):
+        seen = []
+
+        def fetch(url, timeout):
+            seen.append(url)
+            return 200, 42.0
+
+        result = await check_endpoint("HTTP://EXAMPLE.com/Health", fetch=fetch)
+        self.assertEqual(seen, ["http://example.com/Health"])
+        self.assertEqual(result.url, "http://example.com/Health")
+
+    async def test_credential_url_rejected_before_fetch(self):
+        def fetch(url, timeout):  # pragma: no cover - must not be called
+            raise AssertionError("fetch called with a credential URL")
+
+        with self.assertRaises(ValueError):
+            await check_endpoint(
+                "https://user:secret@example.com", fetch=fetch
+            )
     async def test_up_via_mocked_fetch(self):
         result = await check_endpoint(
             "https://example.com", fetch=lambda url, timeout: (200, 42.0)

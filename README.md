@@ -34,6 +34,10 @@ them. It writes a demo SQLite database and a CSV history export under
 - Retry handling for transient connection failures (HTTP error statuses are
   recorded immediately, not retried)
 - Per-endpoint failure isolation: one broken endpoint never stops the rest
+- URLs are normalised before storage (`HTTP://EXAMPLE.com` is the same
+  endpoint as `http://example.com`), and URLs with an embedded
+  username/password are refused — they would otherwise be saved in SQLite,
+  exported to CSV and echoed in alerts
 - SQLite persistence of every check, per-user endpoint lists, CSV export
 - Stdlib `asyncio` scheduler (no APScheduler/JobQueue dependency)
 

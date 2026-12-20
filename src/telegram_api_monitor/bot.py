@@ -19,6 +19,7 @@ from .database import (
     initialize_database,
     remove_endpoint,
 )
+from .monitor import normalize_url
 from .scheduler import run_scheduler
 from .service import monitor_endpoint
 
@@ -61,8 +62,24 @@ async def help_command(update: Any, context: Any) -> None:
     )
 
 
-def _valid_url(url: str) -> bool:
-    return url.startswith(("http://", "https://"))
+def _normalized_url(url: str) -> Optional[str]:
+    """Canonical endpoint URL, or None if it is not monitorable.
+
+    Storing the canonical form means /add HTTP://EXAMPLE.com and
+    /remove http://example.com refer to the same endpoint, and a URL
+    with an embedded password is refused instead of saved and echoed
+    back in alerts.
+    """
+    try:
+        return normalize_url(url)
+    except ValueError:
+        return None
+
+
+_INVALID_URL = (
+    "Please provide a valid HTTP or HTTPS URL, without an embedded "
+    "username or password."
+)
 
 
 async def check_command(update: Any, context: Any) -> None:
@@ -71,9 +88,9 @@ async def check_command(update: Any, context: Any) -> None:
     if not context.args:
         await update.message.reply_text("Usage:\n/check https://example.com")
         return
-    url = context.args[0]
-    if not _valid_url(url):
-        await update.message.reply_text("Please provide a valid HTTP or HTTPS URL.")
+    url = _normalized_url(context.args[0])
+    if url is None:
+        await update.message.reply_text(_INVALID_URL)
         return
     await update.message.reply_text("Checking endpoint...")
     result = await monitor_endpoint(url, **_db_kwargs())
@@ -102,7 +119,7 @@ async def history_command(update: Any, context: Any) -> None:
     if not context.args:
         await update.message.reply_text("Usage:\n/history https://example.com")
         return
-    url = context.args[0]
+    url = _normalized_url(context.args[0]) or context.args[0]
     checks = get_recent_checks(url, limit=10, **_db_kwargs())
     if not checks:
         await update.message.reply_text(f"No monitoring history found for:\n{url}")
@@ -134,9 +151,9 @@ async def add_command(update: Any, context: Any) -> None:
             "/add https://example.com 60 200 1000"
         )
         return
-    url = context.args[0]
-    if not _valid_url(url):
-        await update.message.reply_text("Please provide a valid HTTP or HTTPS URL.")
+    url = _normalized_url(context.args[0])
+    if url is None:
+        await update.message.reply_text(_INVALID_URL)
         return
 
     try:
@@ -221,9 +238,9 @@ async def remove_command(update: Any, context: Any) -> None:
     if not context.args:
         await update.message.reply_text("Usage:\n/remove https://example.com")
         return
-    url = context.args[0]
-    if not _valid_url(url):
-        await update.message.reply_text("Please provide a valid HTTP or HTTPS URL.")
+    url = _normalized_url(context.args[0])
+    if url is None:
+        await update.message.reply_text(_INVALID_URL)
         return
     user_id = update.effective_user.id if update.effective_user else None
     if user_id is None:

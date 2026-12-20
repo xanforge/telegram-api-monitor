@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -40,6 +41,45 @@ class CheckResult:
     error: Optional[str]
     checked_at: str
     status: str = DOWN
+
+
+def normalize_url(url: str) -> str:
+    """Return the canonical form of an endpoint URL, or raise ValueError.
+
+    Scheme and host are case-insensitive, so ``HTTP://EXAMPLE.com`` and
+    ``http://example.com`` are the same endpoint and must not become two
+    monitored rows (or a history lookup that finds nothing). The path is
+    case-sensitive and is left alone.
+
+    URLs with an embedded username/password are rejected outright: the URL
+    is stored in SQLite, written to CSV exports and echoed in Telegram
+    alerts, so a password pasted into it would be copied to all three.
+    """
+    cleaned = url.strip()
+    if not cleaned or any(ch.isspace() for ch in cleaned):
+        raise ValueError("URL must not contain spaces")
+    parts = urllib.parse.urlsplit(cleaned)
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https"):
+        raise ValueError("URL must start with http:// or https://")
+    if parts.username or parts.password:
+        raise ValueError(
+            "URL must not contain an embedded username or password; "
+            "it would be stored and shown in alerts"
+        )
+    host = parts.hostname
+    if not host:
+        raise ValueError("URL must include a host, e.g. https://example.com")
+    try:
+        port = parts.port
+    except ValueError:
+        raise ValueError("URL port must be a number between 0 and 65535")
+    netloc = f"[{host}]" if ":" in host else host  # IPv6 literal
+    if port is not None:
+        netloc = f"{netloc}:{port}"
+    return urllib.parse.urlunsplit(
+        (scheme, netloc, parts.path, parts.query, parts.fragment)
+    )
 
 
 def classify(
@@ -103,8 +143,7 @@ async def check_endpoint(
     endpoint that would have answered a moment later. Pass
     ``retry_backoff_seconds=0`` to retry immediately.
     """
-    if not url.startswith(("http://", "https://")):
-        raise ValueError("URL must start with http:// or https://")
+    url = normalize_url(url)
     if retries < 1:
         raise ValueError("retries must be at least 1")
     if retry_backoff_seconds < 0:
