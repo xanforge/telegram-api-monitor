@@ -4,7 +4,7 @@ Know within a minute when your API, store checkout, or payment endpoint goes
 down — or just gets slow — with a Telegram alert, a queryable history, and no
 dashboard to babysit.
 
-Built by **XanForge** (Blxkhearted Xvn). Python 3.10+, SQLite history, and a
+Built by **XanForge** (Godbless Niboro). Python 3.10+, SQLite history, and a
 core that runs on the standard library alone: the demo, one-off checks and
 tests need **no token, no network mocks to configure, and no pip installs**.
 
@@ -34,10 +34,6 @@ them. It writes a demo SQLite database and a CSV history export under
 - Retry handling for transient connection failures (HTTP error statuses are
   recorded immediately, not retried)
 - Per-endpoint failure isolation: one broken endpoint never stops the rest
-- URLs are normalised before storage (`HTTP://EXAMPLE.com` is the same
-  endpoint as `http://example.com`), and URLs with an embedded
-  username/password are refused — they would otherwise be saved in SQLite,
-  exported to CSV and echoed in alerts
 - SQLite persistence of every check, per-user endpoint lists, CSV export
 - Stdlib `asyncio` scheduler (no APScheduler/JobQueue dependency)
 
@@ -167,10 +163,10 @@ thresholds and alert chats, instead of setting it up yourself?
   Final price confirmed before any work starts; no hidden fees.
 - This is a new pilot offer, so no client logos or testimonials are claimed —
   judge it by the demo, the tests, and the code in this repo.
-- Contact: **xandamaestro@gmail.com** · **+234 703 795 0212**
+- Contact: **xandamaestro@gmail.com** · **+2348000000000**
   (call/WhatsApp). Say which endpoints you want watched and where alerts
   should land.
 
 ## License
 
-MIT © 2026 Blxkhearted Xvn — see [LICENSE](LICENSE).
+MIT © 2026 Godbless Niboro — see [LICENSE](LICENSE).
