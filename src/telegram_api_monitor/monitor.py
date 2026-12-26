@@ -75,10 +75,17 @@ def normalize_url(url: str) -> str:
     except ValueError:
         raise ValueError("URL port must be a number between 0 and 65535")
     netloc = f"[{host}]" if ":" in host else host  # IPv6 literal
-    if port is not None:
+    # A default port names the same endpoint as no port, so keeping it
+    # would let https://shop.example.com:443/health and
+    # https://shop.example.com/health become two monitored rows that
+    # double-check (and double-alert for) one service.
+    if port is not None and port != (443 if scheme == "https" else 80):
         netloc = f"{netloc}:{port}"
+    # The fragment is never sent to the server, and an empty path is
+    # requested as "/", so neither distinguishes an endpoint either:
+    # /health#top, /health and a bare host must canonicalise together.
     return urllib.parse.urlunsplit(
-        (scheme, netloc, parts.path, parts.query, parts.fragment)
+        (scheme, netloc, parts.path or "/", parts.query, "")
     )
 
 

@@ -51,6 +51,22 @@ class NormalizeUrlTests(unittest.TestCase):
             "http://[::1]:8000/health",
         )
 
+    def test_default_port_fragment_and_empty_path_canonicalised(self):
+        # Same endpoint, three spellings: one monitored row, not three.
+        self.assertEqual(
+            normalize_url("https://shop.example.com:443/health#top"),
+            "https://shop.example.com/health",
+        )
+        self.assertEqual(
+            normalize_url("http://shop.example.com:80"),
+            "http://shop.example.com/",
+        )
+        # A non-default port is a different endpoint and stays.
+        self.assertEqual(
+            normalize_url("https://shop.example.com:8443/health"),
+            "https://shop.example.com:8443/health",
+        )
+
     def test_embedded_credentials_rejected(self):
         # The URL is stored, exported to CSV and echoed in alerts; a
         # password inside it would be copied to all three.

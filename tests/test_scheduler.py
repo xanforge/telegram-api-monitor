@@ -116,7 +116,7 @@ class MonitorAllTests(unittest.IsolatedAsyncioTestCase):
 
         results = await monitor_all_endpoints(
             bot=self.bot, db_path=self.db, check_fn=flaky_check, force=True)
-        self.assertEqual([r.url for r in results], ["https://good.example"])
+        self.assertEqual([r.url for r in results], ["https://good.example/"])
 
 
 if __name__ == "__main__":
